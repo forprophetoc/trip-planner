@@ -19,77 +19,89 @@ export default function NewTripForm({ onSubmit, onBack }: NewTripFormProps) {
     onSubmit(name.trim(), departureDate, returnDate, destination.trim());
   }
 
+  const today = new Date().toISOString().split("T")[0];
+
   return (
-    <div className="flex-1 flex flex-col px-6 py-8 max-w-lg mx-auto w-full">
-      <button
-        onClick={onBack}
-        className="self-start text-primary font-medium mb-6 text-lg"
-      >
-        ← Back
-      </button>
-
-      <h1 className="text-2xl font-bold mb-8">New Trip</h1>
-
-      <form onSubmit={handleSubmit} className="space-y-6 flex-1">
-        <div>
-          <label className="block text-sm font-semibold text-muted mb-2">
-            Trip Name *
-          </label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Lake Weekend"
-            className="w-full px-4 py-3 text-lg rounded-xl border-2 border-border bg-card-bg focus:border-primary focus:outline-none transition-colors"
-            required
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-muted mb-2">
-            Departure Date *
-          </label>
-          <input
-            type="date"
-            value={departureDate}
-            onChange={(e) => setDepartureDate(e.target.value)}
-            className="w-full px-4 py-3 text-lg rounded-xl border-2 border-border bg-card-bg focus:border-primary focus:outline-none transition-colors"
-            required
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-muted mb-2">
-            Return Date
-          </label>
-          <input
-            type="date"
-            value={returnDate}
-            onChange={(e) => setReturnDate(e.target.value)}
-            className="w-full px-4 py-3 text-lg rounded-xl border-2 border-border bg-card-bg focus:border-primary focus:outline-none transition-colors"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-muted mb-2">
-            Destination
-          </label>
-          <input
-            type="text"
-            value={destination}
-            onChange={(e) => setDestination(e.target.value)}
-            placeholder="e.g. Lake Texoma"
-            className="w-full px-4 py-3 text-lg rounded-xl border-2 border-border bg-card-bg focus:border-primary focus:outline-none transition-colors"
-          />
-        </div>
-
+    <div className="flex-1 flex flex-col">
+      {/* Header */}
+      <div className="bg-primary text-white px-5 py-4">
         <button
-          type="submit"
-          disabled={!name.trim() || !departureDate}
-          className="w-full py-4 px-6 bg-primary text-white text-lg font-semibold rounded-2xl shadow-md hover:bg-primary-dark active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          onClick={onBack}
+          className="text-white/80 font-medium text-base active:text-white transition-colors"
         >
-          Start Checklist
+          ← Back
         </button>
+        <h1 className="text-2xl font-bold mt-2">New Trip</h1>
+        <p className="text-sm opacity-80 mt-0.5">2023 Cougar 26RBS</p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="flex-1 flex flex-col px-5 py-6 max-w-lg mx-auto w-full">
+        <div className="space-y-5 flex-1">
+          <div>
+            <label className="block text-sm font-bold text-muted mb-2 uppercase tracking-wide">
+              Trip Name *
+            </label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Lake Weekend"
+              className="w-full px-4 py-4 text-lg rounded-2xl border-2 border-border bg-card-bg focus:border-primary focus:outline-none transition-colors"
+              required
+              autoFocus
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-bold text-muted mb-2 uppercase tracking-wide">
+              Departure Date *
+            </label>
+            <input
+              type="date"
+              value={departureDate}
+              onChange={(e) => setDepartureDate(e.target.value)}
+              min={today}
+              className="w-full px-4 py-4 text-lg rounded-2xl border-2 border-border bg-card-bg focus:border-primary focus:outline-none transition-colors"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-bold text-muted mb-2 uppercase tracking-wide">
+              Return Date
+            </label>
+            <input
+              type="date"
+              value={returnDate}
+              onChange={(e) => setReturnDate(e.target.value)}
+              min={departureDate || today}
+              className="w-full px-4 py-4 text-lg rounded-2xl border-2 border-border bg-card-bg focus:border-primary focus:outline-none transition-colors"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-bold text-muted mb-2 uppercase tracking-wide">
+              Destination
+            </label>
+            <input
+              type="text"
+              value={destination}
+              onChange={(e) => setDestination(e.target.value)}
+              placeholder="e.g. Lake Texoma"
+              className="w-full px-4 py-4 text-lg rounded-2xl border-2 border-border bg-card-bg focus:border-primary focus:outline-none transition-colors"
+            />
+          </div>
+        </div>
+
+        <div className="pt-6 pb-4">
+          <button
+            type="submit"
+            disabled={!name.trim() || !departureDate}
+            className="w-full py-5 px-6 bg-primary text-white text-xl font-bold rounded-2xl shadow-lg shadow-primary/20 hover:bg-primary-dark active:scale-[0.97] transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
+          >
+            Start Checklist
+          </button>
+        </div>
       </form>
     </div>
   );

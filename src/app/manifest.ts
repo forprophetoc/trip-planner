@@ -4,11 +4,11 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Joe & Hilda Trip Planner",
     short_name: "Trip Planner",
-    description: "Pre-trip checklists for RV, boat, trailer, and more",
+    description: "2023 Cougar 26RBS Departure Assistant",
     start_url: "/",
     display: "standalone",
-    background_color: "#f8fafc",
-    theme_color: "#2563eb",
+    background_color: "#faf9f7",
+    theme_color: "#5b7a3a",
     orientation: "portrait",
     icons: [
       {

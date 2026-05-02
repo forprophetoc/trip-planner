@@ -1,15 +1,19 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
-  --foreground: #1e293b;
-  --primary: #2563eb;
-  --primary-dark: #1d4ed8;
-  --success: #16a34a;
-  --danger: #dc2626;
+  --background: #faf9f7;
+  --foreground: #2d2a26;
+  --primary: #5b7a3a;
+  --primary-dark: #4a6630;
+  --primary-light: #e8f0de;
+  --success: #3d8b37;
+  --danger: #c0392b;
   --card-bg: #ffffff;
-  --border: #e2e8f0;
-  --muted: #64748b;
+  --border: #e6e2dc;
+  --muted: #7a756e;
+  --warm-tan: #f5f0ea;
+  --accent-amber: #d4a24e;
+  --accent-amber-light: #fdf4e3;
 }
 
 @theme inline {
@@ -17,11 +21,15 @@
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-dark: var(--primary-dark);
+  --color-primary-light: var(--primary-light);
   --color-success: var(--success);
   --color-danger: var(--danger);
   --color-card-bg: var(--card-bg);
   --color-border: var(--border);
   --color-muted: var(--muted);
+  --color-warm-tan: var(--warm-tan);
+  --color-accent-amber: var(--accent-amber);
+  --color-accent-amber-light: var(--accent-amber-light);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -31,6 +39,38 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Smooth section expand/collapse */
+.section-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.25s ease;
+}
+.section-content.expanded {
+  grid-template-rows: 1fr;
+}
+.section-content > div {
+  overflow: hidden;
+}
+
+/* Progress ring */
+.progress-ring-circle {
+  transition: stroke-dashoffset 0.5s ease;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+}
+
+/* Confetti */
+@keyframes confetti-fall {
+  0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+}
+
+/* Celebration pulse */
+@keyframes celebrate-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
 }
 
 /* PWA standalone mode */

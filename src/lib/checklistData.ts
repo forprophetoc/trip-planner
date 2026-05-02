@@ -3,6 +3,7 @@ export interface ChecklistItem {
   label: string;
   checked: boolean;
   editable?: boolean;
+  critical?: boolean;
 }
 
 export interface ChecklistSection {
@@ -39,24 +40,56 @@ export function getDefaultSections(): ChecklistSection[] {
       ],
     },
     {
-      id: "hitch-tow",
-      title: "Hitch / Tow Setup",
+      id: "hitch-assist",
+      title: "Hitch Assist",
       emoji: "🔗",
       items: [
-        { id: "ht-1", label: "Tongue jack block placed", checked: false },
-        { id: "ht-2", label: "Jack set to witness mark height", checked: false },
-        { id: "ht-3", label: "ProPride jacks fully loose", checked: false },
-        { id: "ht-4", label: "Stinger installed", checked: false },
-        { id: "ht-5", label: "Receiver pin secured", checked: false },
-        { id: "ht-6", label: "Hitch seated", checked: false },
-        { id: "ht-7", label: "Safety chains crossed inside bars", checked: false },
-        { id: "ht-8", label: "Breakaway cable separate anchor point", checked: false },
-        { id: "ht-9", label: "7-pin connected", checked: false },
-        { id: "ht-10", label: "ProPride jacks tensioned evenly", checked: false },
-        { id: "ht-11", label: "Tongue jack raised fully", checked: false },
-        { id: "ht-12", label: "Tire pressures checked", checked: false },
-        { id: "ht-13", label: "Lights tested", checked: false },
-        { id: "ht-14", label: "Trailer brake test complete", checked: false },
+        { id: "ha-1", label: "Establish hands-free phone communication", checked: false },
+        { id: "ha-2", label: "Set jack to witness-mark height", checked: false },
+        { id: "ha-3", label: "ProPride jacks fully loose", checked: false },
+        { id: "ha-4", label: "Install stinger", checked: false },
+        { id: "ha-5", label: "Use rear camera while backing", checked: false },
+        { id: "ha-6", label: "If helper not visible — STOP IMMEDIATELY", checked: false, critical: true },
+        { id: "ha-7", label: "Secure hitch properly", checked: false },
+        { id: "ha-8", label: "Safety chains crossed inside bars", checked: false },
+        { id: "ha-9", label: "Breakaway cable on separate anchor", checked: false },
+        { id: "ha-10", label: "7-pin connected", checked: false },
+        { id: "ha-11", label: "ProPride jacks tensioned evenly", checked: false },
+        { id: "ha-12", label: "Tongue jack raised fully", checked: false },
+        { id: "ha-13", label: "Final light test", checked: false },
+        { id: "ha-14", label: "Trailer brake test complete", checked: false },
+      ],
+    },
+    {
+      id: "unhook-assist",
+      title: "Unhook Assist",
+      emoji: "🔓",
+      items: [
+        { id: "uh-1", label: "Chock trailer wheels", checked: false },
+        { id: "uh-2", label: "Lower tongue jack to ground", checked: false },
+        { id: "uh-3", label: "Disconnect 7-pin", checked: false },
+        { id: "uh-4", label: "Disconnect breakaway cable", checked: false },
+        { id: "uh-5", label: "Remove safety chains", checked: false },
+        { id: "uh-6", label: "Release ProPride tension", checked: false },
+        { id: "uh-7", label: "Remove stinger", checked: false },
+        { id: "uh-8", label: "Lift hitch off ball", checked: false },
+        { id: "uh-9", label: "Raise tongue jack fully", checked: false },
+        { id: "uh-10", label: "Pull truck forward slowly", checked: false },
+        { id: "uh-11", label: "Level trailer with stabilizers", checked: false },
+        { id: "uh-12", label: "Connect shore power", checked: false },
+      ],
+    },
+    {
+      id: "cargo-weight",
+      title: "Cargo & Weight",
+      emoji: "⚖️",
+      items: [
+        { id: "cw-1", label: "Heavy items low and centered", checked: false },
+        { id: "cw-2", label: "Nothing blocking emergency exit", checked: false },
+        { id: "cw-3", label: "Outdoor storage latched", checked: false },
+        { id: "cw-4", label: "Tongue weight within spec", checked: false },
+        { id: "cw-5", label: "Tire pressures checked (trailer)", checked: false },
+        { id: "cw-6", label: "Tire pressures checked (truck)", checked: false },
       ],
     },
     {

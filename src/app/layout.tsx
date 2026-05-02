@@ -13,12 +13,12 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: "#2563eb",
+  themeColor: "#5b7a3a",
 };
 
 export const metadata: Metadata = {
   title: "Joe & Hilda Trip Planner",
-  description: "Pre-trip checklists for RV, boat, trailer, and more",
+  description: "2023 Cougar 26RBS Departure Assistant — Pre-trip checklists for RV, boat, trailer, and more",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
