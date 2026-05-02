@@ -44,20 +44,29 @@ export function getDefaultSections(): ChecklistSection[] {
       title: "Hitch Assist",
       emoji: "🔗",
       items: [
-        { id: "ha-1", label: "Establish hands-free phone communication", checked: false },
-        { id: "ha-2", label: "Set jack to witness-mark height", checked: false },
-        { id: "ha-3", label: "ProPride jacks fully loose", checked: false },
-        { id: "ha-4", label: "Install stinger", checked: false },
-        { id: "ha-5", label: "Use rear camera while backing", checked: false },
-        { id: "ha-6", label: "If helper not visible — STOP IMMEDIATELY", checked: false, critical: true },
-        { id: "ha-7", label: "Secure hitch properly", checked: false },
-        { id: "ha-8", label: "Safety chains crossed inside bars", checked: false },
-        { id: "ha-9", label: "Breakaway cable on separate anchor", checked: false },
+        // Card 1: Prep
+        { id: "ha-1", label: "Hands-free comms established", checked: false },
+        { id: "ha-2", label: "ProPride jacks fully loose", checked: false },
+        { id: "ha-3", label: "Stinger installed", checked: false },
+        // Card 2: Backing
+        { id: "ha-4", label: "Rear camera used while backing", checked: false },
+        // Card 3: Stop Safety
+        { id: "ha-5", label: "Spotter visibility confirmed", checked: false, critical: true },
+        // Card 4: Chain Routing
+        { id: "ha-6", label: "Hitch seated and secure", checked: false },
+        { id: "ha-7", label: "Chains crossed inside bars", checked: false },
+        { id: "ha-8", label: "Breakaway cable on separate anchor", checked: false },
+        // Card 5: Securement (includes jack height)
+        { id: "ha-9", label: "Jack set to 5\" between flanges", checked: false },
         { id: "ha-10", label: "7-pin connected", checked: false },
         { id: "ha-11", label: "ProPride jacks tensioned evenly", checked: false },
         { id: "ha-12", label: "Tongue jack raised fully", checked: false },
-        { id: "ha-13", label: "Final light test", checked: false },
+        // Card 6: Final Test
+        { id: "ha-13", label: "All lights tested", checked: false },
         { id: "ha-14", label: "Trailer brake test complete", checked: false },
+        { id: "ha-15", label: "Full walkaround complete", checked: false },
+        // Card 7: Torque Reminder
+        { id: "ha-16", label: "Torque check current for mileage", checked: false },
       ],
     },
     {
@@ -113,6 +122,8 @@ export function getDefaultSections(): ChecklistSection[] {
         { id: "tr-2", label: "Safety chains attached", checked: false },
         { id: "tr-3", label: "Straps tight", checked: false },
         { id: "tr-4", label: "Lights working", checked: false },
+        { id: "tr-5", label: "Check trailer hubs", checked: false },
+        { id: "tr-6", label: "Spare tire secured", checked: false },
       ],
     },
     {

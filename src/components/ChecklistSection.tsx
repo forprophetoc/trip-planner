@@ -12,7 +12,7 @@ interface ChecklistSectionProps {
 
 const SECTION_IMAGES: Record<string, { src: string; alt: string }> = {
   "rv-pretrip": { src: "/images/cougar-26rbs.jpg", alt: "2023 Cougar 26RBS" },
-  "boat": { src: "/images/boat.png", alt: "Boat companion" },
+  "boat": { src: "/images/boat-real.jpg", alt: "Sea Pro boat" },
 };
 
 export default function ChecklistSectionCard({ section, onToggle, onEditLabel }: ChecklistSectionProps) {

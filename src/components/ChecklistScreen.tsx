@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { TripData } from "@/lib/storage";
 import ChecklistSectionCard from "@/components/ChecklistSection";
+import HitchAssistSection from "@/components/HitchAssistSection";
 
 interface ChecklistScreenProps {
   trip: TripData;
@@ -226,14 +227,22 @@ export default function ChecklistScreen({ trip, onUpdate, onNewTrip, onHome }: C
 
       {/* Sections */}
       <div className="px-4 py-4 space-y-4">
-        {trip.sections.map((section) => (
-          <ChecklistSectionCard
-            key={section.id}
-            section={section}
-            onToggle={(itemId) => handleToggle(section.id, itemId)}
-            onEditLabel={(itemId, label) => handleEditLabel(section.id, itemId, label)}
-          />
-        ))}
+        {trip.sections.map((section) =>
+          section.id === "hitch-assist" ? (
+            <HitchAssistSection
+              key={section.id}
+              section={section}
+              onToggle={(itemId) => handleToggle(section.id, itemId)}
+            />
+          ) : (
+            <ChecklistSectionCard
+              key={section.id}
+              section={section}
+              onToggle={(itemId) => handleToggle(section.id, itemId)}
+              onEditLabel={(itemId, label) => handleEditLabel(section.id, itemId, label)}
+            />
+          )
+        )}
       </div>
 
       {/* Last saved timestamp */}
