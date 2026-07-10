@@ -27,7 +27,7 @@ npm run dev
 
 Then in the browser:
 
-1. **Assets** — pick your song, then select all your media (images + clips).
+1. **Assets** — pick your song, then pick a **folder of your shots** (see buckets below).
 2. **Analyse** — the tool decodes the song, detects tempo / beats / sections, and plans a
    timeline. You see the beat/section map and the shot layout **before** anything renders.
 3. **Smoke test** — render the first 15 seconds at full quality and watch it.
@@ -35,19 +35,23 @@ Then in the browser:
 
 Rendered files download as `smoke.mp4` / `full.mp4` (1920×1080, 30 fps, H.264 + AAC).
 
-## Filename convention (performance locks)
+## No timestamps — buckets + the edit arc
 
-A singing clip must land where those lyrics occur in the song. Encode the lock time in the
-filename:
+**You never enter a time for anything.** Every cut is derived from the audio (beats + detected
+sections). You only tell the tool *what kind of shot each file is* by putting it in a scene
+folder — the folder name is its **bucket**:
 
-| Filename | Meaning |
-| --- | --- |
-| `perf_75.mp4` | performance clip **locked to 1:15** (75 s) |
-| `perf_1-15.mp4` | same, `mm-ss` form |
-| anything else (`sunset.jpg`, `broll_road.mp4`) | free **b-roll**, placed on the beat grid |
+```
+my-shots/
+  spiritual/   portrait/   beach/   bonfire/
+  drive/       crowd/      festival/   club/
+```
 
-Performance clips are pinned to their second; b-roll and stills fill the rest, cutting on
-section boundaries and strong beats.
+Each bucket has an intrinsic energy, and the **edit arc** matches buckets to the song's sections
+automatically: calm/low-energy sections pull `spiritual` / `portrait` / `beach`; high-energy
+sections pull `crowd` / `festival` / `club`. Stills get Ken Burns + blurred-fit; clips are
+trimmed to their span; section changes crossfade. Unknown folder names are treated as
+mid-energy, and a flat folder (no subfolders) just becomes one bucket.
 
 ## What each shot gets
 
@@ -62,8 +66,9 @@ section boundaries and strong beats.
 ```
 src/lib/mv/
   analyze.ts    Stage 2 — PCM → tempo, beats, sections, energy (pure DSP, deterministic)
-  manifest.ts   Stage 1 — classify files (perf_<sec> vs b-roll, still vs clip), validate
-  timeline.ts   Stage 3 — place locks, fill the grid; asserts coverage 0→dur + exact locks
+  manifest.ts   Stage 1 — classify files (still vs clip), tag bucket = parent folder, validate
+  timeline.ts   Stage 3 — edit arc: place all assets on the beat grid by section energy;
+                asserts coverage 0→dur + every cut traces to a beat (no user times)
   render.ts     Stage 4/Final — two-stage ffmpeg render (per-shot intermediates → stitch)
   ffmpeg.ts     locate/run ffmpeg+ffprobe, probe media, decode PCM
   session.ts    server-side session workdirs + progress
@@ -99,7 +104,7 @@ moderate grain, gentle Ken Burns zoom (capped so contained faces never leave fra
 
 ```bash
 npx tsx scripts/mv/probe-analyze.ts <song.f32>   # tempo/beat/section report + determinism
-npx tsx scripts/mv/test-timeline.ts              # coverage + exact-lock assertions
+npx tsx scripts/mv/test-timeline.ts              # coverage + beat-provenance + no-user-time checks
 npx tsx scripts/mv/test-render.mts [start] [end]  # end-to-end smoke render of a window
 ```
 

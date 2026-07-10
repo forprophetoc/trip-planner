@@ -3,18 +3,21 @@
 // component, so the data that flows between them is typed here in one place.
 
 export type AssetKind = "still" | "clip";
-export type AssetRole = "performance" | "broll";
 
-/** One input file, classified from its name + probed metadata. */
+/**
+ * One input file. Classified only as still/clip and tagged with its bucket
+ * (its parent folder name — e.g. drive, festival, club, crowd, bonfire, beach,
+ * portrait, spiritual). There is NO user-supplied time on an asset: all timing
+ * is derived from the audio.
+ */
 export interface Asset {
   /** Absolute path on disk inside the session workdir. */
   path: string;
   /** Original filename as uploaded. */
   name: string;
   kind: AssetKind;
-  role: AssetRole;
-  /** For performance clips: the song-second the clip is locked to. */
-  lockSec?: number;
+  /** Scene bucket = parent folder name. Drives the edit arc. */
+  bucket: string;
   /** Clip duration in seconds (undefined for stills). */
   durationSec?: number;
   /** Pixel dimensions if known. */
@@ -63,7 +66,7 @@ export interface AudioMap {
 
 export type ShotTreatment = "kenburns" | "clip";
 
-/** A single span of the finished video. */
+/** A single span of the finished video. Every boundary comes from the audiomap. */
 export interface Shot {
   index: number;
   startSec: number;
@@ -77,8 +80,6 @@ export interface Shot {
   crossfadeIn: boolean;
   /** Section index this shot lives in (drives pulse strength + pacing). */
   section: number;
-  /** True for performance shots locked to the song. */
-  locked: boolean;
 }
 
 export interface Timeline {

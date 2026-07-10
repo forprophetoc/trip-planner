@@ -1,9 +1,9 @@
 "use client";
 
 // "For Prophet MV" — beat-synced music-video assembler UI.
-// Flow: upload song + media -> analyse -> review the beat/section map ->
-// render a 15s smoke -> render the full song. Nothing renders until you see
-// (and approve) the detected map.
+// Flow: pick song + a folder of bucketed shots -> analyse -> review the
+// beat/section map + timeline -> render a 15s smoke -> render the full song.
+// ALL timing comes from the audio. You never type a timestamp for anything.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -27,8 +27,7 @@ interface AssetLite {
   index: number;
   name: string;
   kind: "still" | "clip";
-  role: "performance" | "broll";
-  lockSec?: number;
+  bucket: string;
   durationSec?: number;
 }
 interface Shot {
@@ -39,7 +38,6 @@ interface Shot {
   treatment: string;
   crossfadeIn: boolean;
   section: number;
-  locked: boolean;
 }
 interface Timeline {
   durationSec: number;
@@ -55,6 +53,7 @@ interface SessionResp {
   songDurationSec: number;
   audiomap: AudioMap;
   assets: AssetLite[];
+  buckets: string[];
   timeline: Timeline;
   skipped: { name: string; reason: string }[];
   holds: { name: string; reason: string }[];
@@ -69,6 +68,14 @@ interface Progress {
 }
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const MEDIA_RE = /\.(jpe?g|png|webp|gif|bmp|tiff?|heic|avif|mp4|mov|m4v|webm|mkv|avi)$/i;
+
+// bucket = the folder immediately containing the file.
+function bucketOf(file: File): string {
+  const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || "";
+  const parts = rel.split("/").filter(Boolean);
+  return parts.length >= 2 ? parts[parts.length - 2] : "misc";
+}
 
 export default function MVPage() {
   const [song, setSong] = useState<File | null>(null);
@@ -77,13 +84,26 @@ export default function MVPage() {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<SessionResp | null>(null);
   const [health, setHealth] = useState<{ ok: boolean; error?: string } | null>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     fetch("/api/mv/health")
       .then((r) => r.json())
       .then(setHealth)
       .catch(() => setHealth({ ok: false, error: "health check failed" }));
+    // webkitdirectory isn't a standard React prop; set it on the input directly.
+    if (folderRef.current) {
+      folderRef.current.setAttribute("webkitdirectory", "");
+      folderRef.current.setAttribute("directory", "");
+    }
   }, []);
+
+  const bucketCounts = media.reduce<Record<string, number>>((acc, f) => {
+    const b = bucketOf(f);
+    acc[b] = (acc[b] ?? 0) + 1;
+    return acc;
+  }, {});
+  const bucketNames = Object.keys(bucketCounts);
 
   const analyze = useCallback(async () => {
     if (!song || media.length === 0) return;
@@ -93,7 +113,10 @@ export default function MVPage() {
     try {
       const fd = new FormData();
       fd.append("song", song);
-      media.forEach((m) => fd.append("media", m));
+      media.forEach((m) => {
+        fd.append("media", m);
+        fd.append("bucket", bucketOf(m));
+      });
       const r = await fetch("/api/mv/session", { method: "POST", body: fd });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "analysis failed");
@@ -105,8 +128,6 @@ export default function MVPage() {
     }
   }, [song, media]);
 
-  const perfCount = media.filter((m) => /^perf[_-]/i.test(m.name)).length;
-
   return (
     <div className="min-h-screen bg-neutral-950 text-neutral-100 font-sans">
       <div className="mx-auto max-w-5xl px-5 py-8">
@@ -117,9 +138,10 @@ export default function MVPage() {
             <span className="text-green-500">MV</span>
           </h1>
           <p className="mt-1 text-sm text-neutral-400">
-            Beat-synced music-video assembler. Upload the song + your finished shots; it cuts a
-            16:9 video to the beat and muxes the original track. Nothing is uploaded to any cloud —
-            ffmpeg does the work on this machine.
+            Beat-synced music-video assembler. Drop in the song + a folder of your finished shots;
+            it detects the beat and sections and cuts a 16:9 video to them, then muxes the original
+            track. <span className="text-neutral-300">Every cut is timed from the audio — you never enter a timestamp.</span>{" "}
+            Runs locally; ffmpeg does the work.
           </p>
         </header>
 
@@ -129,7 +151,6 @@ export default function MVPage() {
           </Banner>
         )}
 
-        {/* Upload */}
         <section className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-5">
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-neutral-400">
             1 · Assets
@@ -141,22 +162,42 @@ export default function MVPage() {
               onPick={(f) => setSong(f[0] ?? null)}
               summary={song ? song.name : "No song selected"}
             />
-            <FilePicker
-              label="Media (images + clips)"
-              accept="image/*,video/*"
-              multiple
-              onPick={(f) => setMedia(f)}
-              summary={
-                media.length
-                  ? `${media.length} files · ${perfCount} performance-locked`
-                  : "No media selected"
-              }
-            />
+            <label className="block cursor-pointer rounded-lg border border-dashed border-neutral-700 bg-neutral-950 p-4 transition hover:border-amber-500/60">
+              <span className="block text-xs font-semibold text-neutral-300">
+                Shots folder (subfolders = buckets)
+              </span>
+              <span className="mt-1 block text-xs text-neutral-500">
+                {media.length
+                  ? `${media.length} files · ${bucketNames.length} buckets`
+                  : "Pick a folder of images + clips"}
+              </span>
+              <input
+                ref={folderRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={(e) =>
+                  setMedia(Array.from(e.target.files ?? []).filter((f) => MEDIA_RE.test(f.name)))
+                }
+              />
+            </label>
           </div>
+          {bucketNames.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {bucketNames.map((b) => (
+                <span key={b} className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs" style={{ background: bucketColor(b) + "22", color: bucketColor(b) }}>
+                  {b} · {bucketCounts[b]}
+                </span>
+              ))}
+            </div>
+          )}
           <p className="mt-3 text-xs text-neutral-500">
-            Name a singing clip <code className="text-amber-400">perf_&lt;seconds&gt;.mp4</code>{" "}
-            (e.g. <code className="text-amber-400">perf_75.mp4</code> locks it to 1:15). Everything
-            else is free b-roll.
+            Organise shots into scene folders (<code className="text-amber-400">drive</code>,{" "}
+            <code className="text-amber-400">festival</code>, <code className="text-amber-400">club</code>,{" "}
+            <code className="text-amber-400">crowd</code>, <code className="text-amber-400">bonfire</code>,{" "}
+            <code className="text-amber-400">beach</code>, <code className="text-amber-400">portrait</code>,{" "}
+            <code className="text-amber-400">spiritual</code>). Calm sections pull calm buckets; high-energy
+            sections pull the crowd/festival shots — automatically.
           </p>
           <div className="mt-4 flex items-center gap-3">
             <button
@@ -166,7 +207,7 @@ export default function MVPage() {
             >
               {busy ? "Analysing…" : "Analyse beat + plan timeline"}
             </button>
-            {busy && <span className="text-xs text-neutral-400">decoding, detecting tempo, cutting the grid…</span>}
+            {busy && <span className="text-xs text-neutral-400">decoding, detecting tempo + sections, cutting the grid…</span>}
           </div>
           {error && <Banner tone="error">{error}</Banner>}
         </section>
@@ -220,16 +261,15 @@ function Results({ data }: { data: SessionResp }) {
   );
 }
 
-const SECTION_COLORS = [
-  "#ef4444",
-  "#f59e0b",
-  "#22c55e",
-  "#3b82f6",
-  "#a855f7",
-  "#ec4899",
-  "#14b8a6",
-  "#eab308",
-];
+const SECTION_COLORS = ["#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7", "#ec4899", "#14b8a6", "#eab308"];
+
+// Deterministic colour per bucket name.
+function bucketColor(bucket: string): string {
+  let h = 0;
+  for (let i = 0; i < bucket.length; i++) h = (h * 31 + bucket.charCodeAt(i)) >>> 0;
+  const hue = h % 360;
+  return `hsl(${hue} 70% 60%)`;
+}
 
 function BeatMap({ map }: { map: AudioMap }) {
   const W = 1000;
@@ -239,7 +279,6 @@ function BeatMap({ map }: { map: AudioMap }) {
   return (
     <div className="overflow-x-auto rounded-lg border border-neutral-800 bg-neutral-950 p-2">
       <svg viewBox={`0 0 ${W} ${H + 24}`} className="w-full" style={{ minWidth: 640 }}>
-        {/* sections */}
         {map.sections.map((s) => (
           <g key={s.index}>
             <rect
@@ -250,47 +289,23 @@ function BeatMap({ map }: { map: AudioMap }) {
               fill={SECTION_COLORS[s.index % SECTION_COLORS.length]}
               opacity={0.12 + s.energy * 0.25}
             />
-            <line
-              x1={x(s.startSec)}
-              y1={0}
-              x2={x(s.startSec)}
-              y2={H}
-              stroke={SECTION_COLORS[s.index % SECTION_COLORS.length]}
-              strokeWidth={1.5}
-            />
+            <line x1={x(s.startSec)} y1={0} x2={x(s.startSec)} y2={H} stroke={SECTION_COLORS[s.index % SECTION_COLORS.length]} strokeWidth={1.5} />
             <text x={x(s.startSec) + 3} y={12} fontSize={9} fill="#d4d4d4">
               §{s.index} · {fmt(s.startSec)}
             </text>
           </g>
         ))}
-        {/* per-beat energy bars */}
         {map.beats.map((t, i) => {
           const e = map.beatEnergy[i] ?? 0;
           const bh = 6 + e * (H - 24);
-          return (
-            <line
-              key={i}
-              x1={x(t)}
-              y1={H}
-              x2={x(t)}
-              y2={H - bh}
-              stroke="#fbbf24"
-              strokeWidth={0.6}
-              opacity={0.5}
-            />
-          );
+          return <line key={i} x1={x(t)} y1={H} x2={x(t)} y2={H - bh} stroke="#fbbf24" strokeWidth={0.6} opacity={0.5} />;
         })}
-        {/* downbeat ticks */}
-        {map.beats.map((t, i) =>
-          i % 4 === 0 ? (
-            <line key={`d${i}`} x1={x(t)} y1={H} x2={x(t)} y2={H + 5} stroke="#737373" strokeWidth={0.8} />
-          ) : null,
-        )}
+        {map.beats.map((t, i) => (i % 4 === 0 ? <line key={`d${i}`} x1={x(t)} y1={H} x2={x(t)} y2={H + 5} stroke="#737373" strokeWidth={0.8} /> : null))}
         <line x1={0} y1={H} x2={W} y2={H} stroke="#404040" strokeWidth={1} />
       </svg>
       <p className="px-1 pt-1 text-[11px] text-neutral-500">
         Coloured blocks = sections (brighter = higher energy). Gold bars = per-beat energy. Ticks
-        below = downbeats. Cuts land on these.
+        below = downbeats. Every cut lands on these — all detected from the song.
       </p>
     </div>
   );
@@ -302,40 +317,27 @@ function TimelineStrip({ data }: { data: SessionResp }) {
   const x = (t: number) => (t / dur) * W;
   const colorFor = (assetIndex: number) => {
     const a = data.assets[assetIndex];
-    if (!a) return "#525252";
-    if (a.role === "performance") return "#22c55e";
-    return a.kind === "still" ? "#60a5fa" : "#f472b6";
+    return a ? bucketColor(a.bucket) : "#525252";
   };
   return (
     <div className="mt-3 overflow-x-auto rounded-lg border border-neutral-800 bg-neutral-950 p-2">
       <svg viewBox={`0 0 ${W} 40`} className="w-full" style={{ minWidth: 640 }}>
         {data.timeline.shots.map((s) => (
-          <g key={s.index}>
-            <rect
-              x={x(s.startSec)}
-              y={8}
-              width={Math.max(0.5, x(s.endSec) - x(s.startSec) - 0.5)}
-              height={24}
-              fill={colorFor(s.assetIndex)}
-              opacity={s.locked ? 1 : 0.55}
-              rx={1.5}
-            />
-            {s.locked && (
-              <rect
-                x={x(s.startSec)}
-                y={4}
-                width={2}
-                height={32}
-                fill="#fff"
-              />
-            )}
-          </g>
+          <rect
+            key={s.index}
+            x={x(s.startSec)}
+            y={8}
+            width={Math.max(0.5, x(s.endSec) - x(s.startSec) - 0.5)}
+            height={24}
+            fill={colorFor(s.assetIndex)}
+            opacity={0.85}
+            rx={1.5}
+          />
         ))}
       </svg>
       <p className="px-1 pt-1 text-[11px] text-neutral-500">
-        Timeline · <span className="text-green-400">green = performance (locked)</span> ·{" "}
-        <span className="text-blue-400">blue = still</span> ·{" "}
-        <span className="text-pink-400">pink = b-roll clip</span>. White ticks mark locked entrances.
+        Timeline — each block is a shot, coloured by its bucket. Assets are matched to sections by
+        energy (the edit arc); cuts fall on beats + section changes.
       </p>
     </div>
   );
@@ -351,17 +353,12 @@ function AssetList({ assets }: { assets: AssetLite[] }) {
         {assets.map((a) => (
           <span
             key={a.index}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs ${
-              a.role === "performance"
-                ? "border-green-700 bg-green-950/50 text-green-300"
-                : "border-neutral-700 bg-neutral-800/50 text-neutral-300"
-            }`}
+            className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs"
+            style={{ borderColor: bucketColor(a.bucket) + "66", background: bucketColor(a.bucket) + "14" }}
           >
-            <span className="font-mono">{a.name}</span>
-            <span className="text-neutral-500">
-              {a.kind}
-              {a.role === "performance" && a.lockSec !== undefined ? ` @ ${fmt(a.lockSec)}` : ""}
-            </span>
+            <span className="font-mono text-neutral-200">{a.name}</span>
+            <span style={{ color: bucketColor(a.bucket) }}>{a.bucket}</span>
+            <span className="text-neutral-500">{a.kind}</span>
           </span>
         ))}
       </div>
@@ -373,9 +370,7 @@ function RenderPanel({ data }: { data: SessionResp }) {
   const [smokeDone, setSmokeDone] = useState(false);
   return (
     <section className="mt-6 rounded-xl border border-neutral-800 bg-neutral-900/60 p-5">
-      <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-neutral-400">
-        3 · Render
-      </h2>
+      <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-neutral-400">3 · Render</h2>
       <div className="grid gap-6 md:grid-cols-2">
         <RenderJob
           sessionId={data.sessionId}
@@ -556,7 +551,5 @@ function Banner({ tone, children }: { tone: "error" | "warn" | "info"; children:
     warn: "border-amber-800 bg-amber-950/40 text-amber-300",
     info: "border-neutral-700 bg-neutral-800/40 text-neutral-300",
   };
-  return (
-    <div className={`mt-2 rounded-lg border px-3 py-2 text-xs ${tones[tone]}`}>{children}</div>
-  );
+  return <div className={`mt-2 rounded-lg border px-3 py-2 text-xs ${tones[tone]}`}>{children}</div>;
 }

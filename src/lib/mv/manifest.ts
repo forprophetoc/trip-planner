@@ -1,9 +1,10 @@
 // Stage 1 — asset intake + classification.
 //
-// Filename rule (architect-confirmed): files prefixed `perf_<seconds>` are
-// performance clips locked to that second of the song (e.g. perf_75.mp4 ->
-// 1:15). A `perf_<mm>-<ss>` form is also accepted. Everything else is free
-// b-roll. Image extensions -> still; video extensions -> clip.
+// No timestamps, no perf/performance flag, no filename parsing for timing.
+// Each asset is classified only as still (image) or clip (video) and tagged
+// with its bucket = its parent folder name (drive, festival, club, crowd,
+// bonfire, beach, portrait, spiritual, …). All timing is derived from the
+// audio downstream — nothing here carries a user-entered time.
 
 import type { Asset, AssetKind } from "./types";
 
@@ -32,43 +33,22 @@ export function kindForExt(ext: string): AssetKind | null {
   return null;
 }
 
-/**
- * Parse a `perf_` lock time from a filename. Returns undefined if the file is
- * b-roll. Accepts `perf_75`, `perf_75.5`, and `perf_1-15` (mm-ss).
- */
-export function parseLockSec(name: string): number | undefined {
-  const base = name.replace(/\.[^.]+$/, "");
-  const m = /^perf[_-](.+)$/i.exec(base);
-  if (!m) return undefined;
-  const token = m[1];
-  const mmss = /^(\d+)-(\d{1,2})$/.exec(token);
-  if (mmss) return Number(mmss[1]) * 60 + Number(mmss[2]);
-  const sec = /^(\d+(?:\.\d+)?)/.exec(token);
-  if (sec) return Number(sec[1]);
-  return undefined;
+/** Classify a single file by extension alone. Returns null for unsupported types. */
+export function classify(name: string): AssetKind | null {
+  return kindForExt(extOf(name));
 }
 
-export interface Classified {
-  kind: AssetKind;
-  role: "performance" | "broll";
-  lockSec?: number;
-}
-
-/** Classify a single file by name alone. Returns null for unsupported types. */
-export function classify(name: string): Classified | null {
-  const kind = kindForExt(extOf(name));
-  if (!kind) return null;
-  const lockSec = parseLockSec(name);
-  return {
-    kind,
-    role: lockSec === undefined ? "broll" : "performance",
-    lockSec,
-  };
+/** Normalise a bucket label (parent folder) to a clean lowercase tag. */
+export function normalizeBucket(raw: string | undefined): string {
+  const b = (raw ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return b || "misc";
 }
 
 export interface IntakeFile {
   path: string;
   name: string;
+  /** Parent folder name, used as the scene bucket. */
+  bucket?: string;
   bytes: number;
   probe?: { durationSec?: number; width?: number; height?: number };
 }
@@ -82,21 +62,23 @@ export interface IntakeResult {
   assets: Asset[];
   skipped: IntakeIssue[];
   holds: IntakeIssue[];
+  /** Distinct buckets found, in first-seen order. */
+  buckets: string[];
 }
 
 /**
- * Turn probed files into typed assets, validating lock times against the song
- * duration. Unreadable / zero-byte / out-of-range files become `holds` — the
- * caller must surface them, never silently drop (an Iron Rule).
+ * Turn probed files into typed assets. Unreadable / zero-byte files become
+ * `holds` — the caller must surface them, never silently drop (an Iron Rule).
  */
-export function intake(files: IntakeFile[], songDurationSec: number): IntakeResult {
+export function intake(files: IntakeFile[]): IntakeResult {
   const assets: Asset[] = [];
   const skipped: IntakeIssue[] = [];
   const holds: IntakeIssue[] = [];
+  const buckets: string[] = [];
 
   for (const f of files) {
-    const c = classify(f.name);
-    if (!c) {
+    const kind = classify(f.name);
+    if (!kind) {
       skipped.push({ name: f.name, reason: `unsupported extension (.${extOf(f.name)})` });
       continue;
     }
@@ -104,30 +86,22 @@ export function intake(files: IntakeFile[], songDurationSec: number): IntakeResu
       holds.push({ name: f.name, reason: "zero-byte file" });
       continue;
     }
-    if (c.kind === "clip" && (!f.probe || !f.probe.durationSec)) {
+    if (kind === "clip" && (!f.probe || !f.probe.durationSec)) {
       holds.push({ name: f.name, reason: "clip has no readable duration (corrupt / unreadable)" });
       continue;
     }
-    if (c.role === "performance" && c.lockSec !== undefined) {
-      if (c.lockSec < 0 || c.lockSec > songDurationSec) {
-        holds.push({
-          name: f.name,
-          reason: `lock time ${c.lockSec}s is outside the song [0, ${songDurationSec.toFixed(1)}s]`,
-        });
-        continue;
-      }
-    }
+    const bucket = normalizeBucket(f.bucket);
+    if (!buckets.includes(bucket)) buckets.push(bucket);
     assets.push({
       path: f.path,
       name: f.name,
-      kind: c.kind,
-      role: c.role,
-      lockSec: c.lockSec,
+      kind,
+      bucket,
       durationSec: f.probe?.durationSec,
       width: f.probe?.width,
       height: f.probe?.height,
       bytes: f.bytes,
     });
   }
-  return { assets, skipped, holds };
+  return { assets, skipped, holds, buckets };
 }
