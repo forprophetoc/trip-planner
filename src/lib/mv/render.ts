@@ -11,8 +11,8 @@
 //   beat; spec.crossfadeSec on section changes) preserving total duration, then
 //   mux the ORIGINAL song (audio-only map, ignoring embedded album art).
 
-import { mkdirSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, existsSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import type { Asset, AudioMap, RenderSpec, Shot, Timeline } from "./types";
 import { ffmpegBin, run } from "./ffmpeg";
 
@@ -195,107 +195,95 @@ export function buildShotArgs(
   ];
 }
 
-/**
- * ffmpeg argv to stitch intermediates and mux the windowed song. Hard-cut runs
- * are concatenated into segments; segments are joined with xfade dissolves.
- */
-export function buildStitchArgs(
-  files: string[],
-  renderedLen: number[],
-  crossIn: boolean[],
-  songPath: string,
-  win: RenderWindow,
-  spec: RenderSpec,
-  outPath: string,
-): string[] {
-  const inputs: string[] = [];
-  for (const f of files) inputs.push("-i", f);
-  const audioIdx = files.length;
-  const xf = snap(spec.crossfadeSec, spec.fps);
-
-  // Segment shots into maximal hard-cut runs (a new segment starts wherever a
-  // shot begins a section).
+/** Group shot indices into maximal hard-cut runs (a new segment begins wherever
+ * a shot starts a section, i.e. crossfades in). */
+export function planSegments(crossIn: boolean[]): number[][] {
   const segments: number[][] = [];
   let cur: number[] = [0];
-  for (let i = 1; i < files.length; i++) {
+  for (let i = 1; i < crossIn.length; i++) {
     if (crossIn[i]) {
       segments.push(cur);
       cur = [i];
     } else cur.push(i);
   }
   segments.push(cur);
+  return segments;
+}
 
-  // Normalise every segment to a common timebase + fps so xfade accepts them
-  // (concat inherits the source mp4 timebase, which differs from a raw stream).
-  const norm = `settb=AVTB,fps=${spec.fps},format=yuv420p,setsar=1`;
-  const chains: string[] = [];
-  const segLabels: string[] = [];
-  const segLens: number[] = [];
-  segments.forEach((members, g) => {
-    const len = members.reduce((s, i) => s + renderedLen[i], 0);
-    segLens.push(len);
-    const label = `seg${g}`;
-    if (members.length === 1) {
-      chains.push(`[${members[0]}:v]${norm}[${label}]`);
-    } else {
-      const ins = members.map((i) => `[${i}:v]`).join("");
-      chains.push(`${ins}concat=n=${members.length}:v=1:a=0,${norm}[${label}]`);
-    }
-    segLabels.push(label);
-  });
+const AUDIO_OUT = ["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest"];
 
-  if (segments.length === 1) {
-    // Single segment: alias to [vout].
-    chains.push(`[${segLabels[0]}]null[vout]`);
-  } else {
-    let prev = segLabels[0];
-    let accLen = segLens[0];
-    for (let g = 1; g < segments.length; g++) {
-      const offset = Math.max(0, accLen - xf);
-      const label = g === segments.length - 1 ? "vout" : `x${g}`;
-      chains.push(
-        `[${prev}][${segLabels[g]}]xfade=transition=fade:duration=${xf.toFixed(3)}:offset=${offset.toFixed(3)}[${label}]`,
-      );
-      prev = label;
-      accLen = Number((accLen + segLens[g] - xf).toFixed(4));
-    }
-  }
-
-  return [
-    "-y",
-    "-hide_banner",
-    "-loglevel",
-    "error",
-    ...inputs,
+/**
+ * ffmpeg argv for the FINAL step: join the per-segment files and mux the song.
+ * Segments were already concatenated (stream-copy) from the shot intermediates,
+ * so this only decodes a handful of files — the xfade graph stays tiny. With a
+ * single segment there are no dissolves, so the video is stream-copied and only
+ * the audio is encoded (near-instant).
+ */
+export function buildFinalArgs(
+  segFiles: string[],
+  segLens: number[],
+  songPath: string,
+  win: RenderWindow,
+  spec: RenderSpec,
+  outPath: string,
+): string[] {
+  const audioIn = [
     "-ss",
     win.startSec.toFixed(3),
     "-t",
     (win.endSec - win.startSec).toFixed(3),
     "-i",
     songPath,
-    "-filter_complex",
-    chains.join(";"),
-    "-map",
-    "[vout]",
-    "-map",
-    `${audioIdx}:a:0`,
-    "-c:v",
-    "libx264",
-    "-preset",
-    "medium",
-    "-crf",
-    "19",
-    "-pix_fmt",
-    "yuv420p",
-    "-r",
-    String(spec.fps),
-    "-c:a",
-    "aac",
-    "-b:a",
-    "192k",
-    "-movflags",
-    "+faststart",
-    "-shortest",
+  ];
+
+  const encode = [
+    "-c:v", "libx264",
+    // Speed/quality tunable via env (default: quality-leaning medium/19).
+    "-preset", process.env.FOR_PROPHET_PRESET || "medium",
+    "-crf", process.env.FOR_PROPHET_CRF || "19",
+    "-pix_fmt", "yuv420p",
+    "-r", String(spec.fps),
+  ];
+
+  if (segFiles.length === 1) {
+    // No dissolves — one segment file is the whole cut. Re-encode it (the
+    // intermediates are near-lossless crf14, so copying would balloon the file).
+    return [
+      "-y", "-hide_banner", "-loglevel", "error",
+      "-i", segFiles[0],
+      ...audioIn,
+      "-map", "0:v:0", "-map", "1:a:0",
+      ...encode,
+      ...AUDIO_OUT,
+      outPath,
+    ];
+  }
+
+  const xf = snap(spec.crossfadeSec, spec.fps);
+  const norm = `settb=AVTB,fps=${spec.fps},format=yuv420p,setsar=1`;
+  const inputs = segFiles.flatMap((f) => ["-i", f]);
+  const audioIdx = segFiles.length;
+  const chains: string[] = segFiles.map((_, g) => `[${g}:v]${norm}[s${g}]`);
+  let prev = "s0";
+  let accLen = segLens[0];
+  for (let g = 1; g < segFiles.length; g++) {
+    const offset = Math.max(0, accLen - xf);
+    const label = g === segFiles.length - 1 ? "vout" : `x${g}`;
+    chains.push(
+      `[${prev}][s${g}]xfade=transition=fade:duration=${xf.toFixed(3)}:offset=${offset.toFixed(3)}[${label}]`,
+    );
+    prev = label;
+    accLen = Number((accLen + segLens[g] - xf).toFixed(4));
+  }
+
+  return [
+    "-y", "-hide_banner", "-loglevel", "error",
+    ...inputs,
+    ...audioIn,
+    "-filter_complex", chains.join(";"),
+    "-map", "[vout]", "-map", `${audioIdx}:a:0`,
+    ...encode,
+    ...AUDIO_OUT,
     outPath,
   ];
 }
@@ -379,9 +367,43 @@ export async function runRender(
   }
 
   onProgress?.({ stage: "stitch", done: 0, total: 1 });
+
+  // Concatenate each hard-cut run into a segment file with the concat demuxer
+  // (stream copy — no re-encode), so the final xfade step only decodes a handful
+  // of segment files instead of every shot. This keeps the final graph tiny and
+  // memory-light even for a long song.
   const crossIn = ws.map((w) => w.crossfadeIn);
-  const stitchArgs = buildStitchArgs(files, renderedLen, crossIn, songPath, win, spec, outPath);
-  const r = await run(ffmpegBin(), stitchArgs);
+  const segments = planSegments(crossIn);
+  const segFiles: string[] = [];
+  const segLens: number[] = [];
+  for (let g = 0; g < segments.length; g++) {
+    const members = segments[g];
+    segLens.push(members.reduce((s, i) => s + renderedLen[i], 0));
+    if (members.length === 1) {
+      segFiles.push(files[members[0]]);
+      continue;
+    }
+    const listPath = join(shotsDir, `seg_${g}.txt`);
+    // Absolute paths: the concat demuxer resolves relative paths against the
+    // list file's own directory, not the cwd.
+    writeFileSync(listPath, members.map((i) => `file '${resolve(files[i])}'`).join("\n") + "\n");
+    const segOut = join(shotsDir, `seg_${g}.mp4`);
+    const cr = await run(ffmpegBin(), [
+      "-y", "-hide_banner", "-loglevel", "error",
+      "-f", "concat", "-safe", "0", "-i", listPath,
+      "-c", "copy", segOut,
+    ]);
+    if (cr.code !== 0) {
+      return {
+        outPath, ok: false, shotsRendered: rendered, shotsReused: reused,
+        stderrTail: `concat of segment ${g} failed:\n${cr.stderr.slice(-1200)}`,
+      };
+    }
+    segFiles.push(segOut);
+  }
+
+  const finalArgs = buildFinalArgs(segFiles, segLens, songPath, win, spec, outPath);
+  const r = await run(ffmpegBin(), finalArgs);
   onProgress?.({ stage: "stitch", done: 1, total: 1 });
   return {
     outPath,
