@@ -1,5 +1,11 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
+# For Prophet MV — local-only: uploaded song, static ffmpeg binary, decoded PCM,
+# render intermediates/outputs, session workdirs. NEVER commit these.
+/.tools/
+/.mv-sessions/
+*.f32
+
 # dependencies
 /node_modules
 /.pnp
