@@ -31,6 +31,10 @@ export interface WinShot {
   songStart: number; // absolute song-time this shot begins (for beat pulse)
 }
 
+// Bump when the per-shot render filter changes, so cached intermediates from an
+// older filter are not silently reused. v2: detail-preserving foreground upscale.
+const RENDER_VERSION = "2";
+
 const frameOf = (spec: RenderSpec) => 1 / spec.fps;
 /** Snap a time to the nearest whole frame so durations are exact frame counts. */
 const snap = (t: number, fps: number) => Math.round(t * fps) / fps;
@@ -108,7 +112,14 @@ export function shotFilter(
   const off = (songStart - beat0).toFixed(3);
 
   const bg = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=24:2,eq=brightness=-0.12:saturation=1.08`;
-  const fg = `scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos`;
+  // Foreground detail-preserving upscale: many generated stills arrive small
+  // (a few hundred px), so a plain fit-scale to 1080 looks soft. Pre-upscale 2×
+  // and unsharp at that resolution, fit into the frame, then a light final
+  // unsharp — this recovers a lot of perceived sharpness without new source.
+  const fg =
+    `scale=iw*2:ih*2:flags=lanczos,unsharp=5:5:1.0:5:5:0.0,` +
+    `scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos,` +
+    `unsharp=3:3:0.5:3:3:0.0`;
 
   // Final grade shared by all shots.
   const grade: string[] = ["vignette=PI/5"];
@@ -335,6 +346,7 @@ export async function runRender(
     const asset = assets[ws[i].shot.assetIndex];
     const key = fnv(
       JSON.stringify([
+        RENDER_VERSION,
         asset.path,
         asset.kind,
         ws[i].sourceIn,
